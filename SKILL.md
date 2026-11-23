@@ -31,14 +31,14 @@ Coordinator 输出启动提示，由用户手动注入；目录角色识别在�
 | 职责 | 工作 |
 |---|---|
 | Coordinator | 明确目标和依赖，准备 Campaign 与工作区，核验、汇总共享索引、组织集成和清理 |
-| Worker | 按具体任务创建 Variant/Run，实现、验证并保存自己的执行状态和证据 |
+| Worker | 按具体任务创建 Variant/Run，实现、验证、保存证据，并直接同步自己的索引记录 |
 
 实现、测试、审计、集成是任务类型，不是额外角色。
 Coordinator 同时负责汇总，不为维护文档单独启动 Agent。
 简单串行任务可由明确承担编排职责的 Agent 兼任；任务 worktree 内默认只作为 Worker。
 一个 Worker 可在一个 Run 内实现、测试和测量，不按步骤强制拆 Run。
 需要独立审计时由另一个 Worker 执行；自测不能标为独立审计。
-共享索引由 Coordinator 单写，方案说明也必须指定唯一写入者。
+创建和更新 `campaign.json` 都必须调用 [统一更新脚本](scripts/update_campaign.py)。脚本独占创建同目录的 `.campaign.json.lock` 文件，其他写入者默认等待锁释放，再读取和合并最新索引。每份方案说明仍保持唯一写入者。
 
 ## 核心约束
 
@@ -46,7 +46,7 @@ Coordinator 同时负责汇总，不为维护文档单独启动 Agent。
 - Worktree 是代码位置，Run 是执行历史；一个 worktree 可顺序承载多个 Run。
 - 持久产物存放在 worktree 外的项目级 `agent-artifacts/`，不能仅存在于聊天中。
 - Run 属于具体 Variant；不得将方案 Run 放到 Campaign 下与 variants 同级。
-- 不覆盖已结束的执行证据，失败、中断和被拒绝方案也保留。
+- 保留每次执行的原始证据，包括失败、中断和被拒绝方案的记录。
 - 结果绑定准确源码状态；未提交时记录基础 commit 并保存可恢复补丁及必要未跟踪源码。
 - 执行完成、验证通过、方案接受是不同结论，不能相互替代。
 - 删除工作树前，确认生产进程已停止，代码和必需证据可恢复，且有清理授权。
@@ -106,7 +106,7 @@ Coordinator 在分配实验产物或创建工作树前执行以下检查：
 可与 Campaign 确认一起询问；已有明确用途时不重复问，也不从目录名推测用途。
 创建 worktree 本身仍须获得授权；用户未表达创建意图时，先确认是否需要创建，不能先创建再补问。
 - 已明确要求或选择是：以实际工作树目录的 basename 为 campaign_id（不是分支名），在
-  `artifact_root/campaigns/<worktree-name>/` 创建 Campaign，填充 campaign.json 与 README.md。
+  `artifact_root/campaigns/<worktree-name>/` 创建 Campaign，用脚本的 `--init` 初始化索引并单独填写 README.md。
   仅写已知目标和身份，未知目标标为待确认；不预建 Variant、Run 或虚构结果。
   将 `<worktree>/.agent-artifacts` 链接到该 Campaign，验证解析后的真实目标及本地忽略规则。
   收到用途答复后，在 `.agent-artifacts/README.md` 的“工作树用途”节记录实际工作树名称、
@@ -142,7 +142,7 @@ agent-artifacts/
 用户确认 Campaign 后，只创建当前需要的目录。开始单方案实验时使用一个 Campaign、一个 Variant。
 沿用已有专题，不因换 Agent 或重开会话重复创建。
 Campaign 内 Variant ID 唯一；同一方案持续迭代时保持身份。
-每个 Run 固定归属一个 Variant；多次迭代以独立 Run 记录，不增加轮次实体。
+每个 Run 固定归属一个 Variant。多次迭代以独立 Run 记录。
 浏览代码、解释已有结果、普通问答无需 Run，也不要求先创建 Campaign。
 实际修改实现、执行测试或测量、正式审计需要 Run；同一任务的调试和验证复用活动 Run，不按命令拆分。
 有价值的方案分析可由原写入者记入已有 proposal；不为普通交流生成空方案、任务或报告。
@@ -160,7 +160,7 @@ Campaign 内 Variant ID 唯一；同一方案持续迭代时保持身份。
 
 每个 Run 使用 `templates/task.md`，填入真实值，删去不适用的可选项。
 它是具体执行的持久记录，包含目标、范围、身份、路径、源码起点、必要输入及验收要求，不是启动前置条件。
-同一会话的明确计划可以直接引用，不再生成另一份计划或合同。
+已有计划可在 task.md 中引用其持久位置。
 
 新 Agent 不继承主 Agent 的上下文。采用手动注入：Coordinator 输出准确的启动目录，
 并按 `templates/worker-prompt.md` 渲染一段可直接复制的提示词，由用户启动 Agent 后粘贴。
@@ -171,10 +171,9 @@ Worker 读取已有 Campaign README；用户已给出具体任务（含与启动
 工作方向不是执行授权；不主动实现、测量或扫描“最新”任务。没有 Campaign 时也可加载 Skill 并等待任务。
 就绪不代表某个 Run 已开始；已有 Run 保持 pending，实际执行检查通过后才更新 running。
 不自动启动 Agent，不修改项目原生指令或全局配置，不依赖环境变量、上层说明或空白会话自动加载。
-不要生成单独 worker-start、全量协议快照或默认 JSON 合同。
 收到具体任务先判断是否需要 Run；需要时在已确认且 active 的 Campaign 内按需创建 Variant/Run，记录 task.md 后执行，无需逐次分配。
 已有方案可复用，但不接管其他 Worker 的方案说明或 Run；身份不清或存在写入冲突时才询问。
-Worker 在 result.md 维护执行状态与证据，不修改共享 campaign.json，也不等待其更新。
+Worker 先保存 result.md，再按 [实验管理](references/experiments.md) 调用统一脚本持锁同步 campaign.json 中自己的 Run，不等待 Coordinator。
 
 ## 执行与交接
 
@@ -183,21 +182,19 @@ Worker 在 result.md 维护执行状态与证据，不修改共享 campaign.json
 3. 无需 Run 的请求直接处理并结束；需要时创建或复用活动 Run、记录 task，核实执行条件后按事实更新 result.md 状态。
 4. 测试与测量尽量直接输出到外部 Run；临时文件可留工作区，但交接前收集必需证据。
 5. Worker 在 result 中记录源码状态、命令、结论、证据路径、失败及未执行项。
-6. Coordinator 核对实际证据后更新索引；不足时记录原因，不宣称通过。
+6. Worker 在 Run 结束后同步自己的索引记录；Coordinator 只需另行组织比较与决策，不参与每次结果登记。
 7. 有授权时集成选定结果，针对集成后的源码重新验证，再按条件清理。
 
 活跃 Run 中的调试和补充不强制拆分；已结束后的重试、新测量或独立审查新建 Run。
-结束后的 task/result/证据保留，后续纠错由新 Run 引用旧 Run，不重写旧结论。
+Agent 根据原始证据判断是否更正同一次执行的结果，更新该 Run 的 result.md 后同步索引。
 任务范围实质变化时结束旧执行并创建新 Run；不暗改正在执行的任务。
 Worker 崩溃时保留部分证据，确认进程停止后由 Coordinator 在 result 追加中断状态与记录者，不补写验证结论。
 
 ## 实验状态
 
-Run 的执行状态以 result.md 为准；campaign.json 由 Coordinator 稍后汇总，允许滞后，不阻塞执行。
-Campaign/Variant 的状态与决策仍由 Coordinator 管理；执行完成不等于验证通过或方案接受。
+Run 的执行状态以 result.md 为准；Worker 结束后直接同步索引，失败时保留结果并明确报告待同步。
 使用 `templates/campaign.json` 的结构，按需填充，禁止创建示例中的虚构执行。
 Campaign、Variant、Run 的关联与状态规则见 [实验管理](references/experiments.md)。
-并行工作前确认单一 Coordinator；交接期间停止旧写入者，再校对索引接管。
 
 ## 按需参考
 
@@ -208,4 +205,3 @@ Campaign、Variant、Run 的关联与状态规则见 [实验管理](references/e
 
 独立审查作为 Worker 任务执行，仍使用 task.md、result.md 和原始证据。
 references 是按问题读取的知识，不是每个 Worker 的必读清单。
-不再提供旧版合同或校验兼容；已有实验产物不删除或自动迁移，格式不匹配时报告并请求处理方案。

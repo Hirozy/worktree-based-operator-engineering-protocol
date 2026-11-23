@@ -18,21 +18,21 @@ campaign.json 使用 lightweight-1 版本。
 模板初始数组为空；以下是数组元素的字段约定，而非必须预生成的对象。
 
 - Variant：id、name、parent_variant（可为 null）、status、selected_commit（可为 null）。
-- Run：id、variant_id、task_type、worker、worktree、base_commit、
+- Run：id、variant_id、task_type、worker（可选，记录实际执行者）、worktree、base_commit、
   target_commit（无固定审查目标时为 null）、status、result_path、outcome、note。
 - Campaign decisions：每条含 at、variant_id、run_ids、conclusion、reason、commit（可为 null）。
   variant_id 标识决策对象；run_ids 可引用不同方案的执行以支持比较。
 
 result_path 相对 Campaign，必须为 variants/<variant_id>/runs/<id>/result.md。
-Run 状态来自 result.md；汇总时核对实际方案和 Run 文件，补录新记录，不仅依赖旧索引。
+Run 状态来自 result.md；Worker 结束后直接登记自己的记录，补漏时核对实际文件，不仅依赖旧索引。
 worktree 使用真实绝对路径；仅产物分析可为 null。
-outcome 是 Coordinator 根据证据记录的 passed、failed、inconclusive 或 null，
-不从执行状态推导；pending 时为 null，结束但未核验时仍可为 null。
-result_path 是预期位置，不表示文件已存在。失败 Run 可没有 result，由 note 解释。
+outcome 由 Worker 根据本 Run 的证据记录为 passed、failed、inconclusive 或 null，不代表方案接受或独立审计。
+不从执行状态推导；pending 时为 null，未执行验证时仍为 null。
+同步终态前须保存 result.md。若进程在写结果前中断，接管者先记录中断原因和现有证据，再同步。
 同一个 Run 仅存一条完整记录，decisions 的 run_ids 只引用，不复制 Run 状态。
 所有方案和执行引用必须存在；决策中的 commit 必须与支持该结论的证据对应。
 新增 Run 前检查身份唯一、目录归属与源码起点；决策必须引用实际 Run。
-不要重新登记或改绑历史 Run；需要重新测量时创建新 Run。
+重新测量时创建新 Run。
 比较可在 reason 中引用旧证据及其环境限制。
 
 ## 最小状态
@@ -44,7 +44,7 @@ result_path 是预期位置，不表示文件已存在。失败 Run 可没有 re
 | Run | pending / running / completed / failed / cancelled |
 
 Run：pending 可转 running、failed 或 cancelled；running 可转任一终态，由 Worker 更新 result.md 的状态字段。
-Run 终态不可重开；测试失败但执行流程正常结束可以 completed，outcome 为 failed。
+测试失败但执行流程正常结束时可以记为 completed，outcome 为 failed。
 没有证据时 outcome 不得为 passed。失败、中断原因及尚存进程必须如实记录。
 Variant 的 accepted 绑定 selected_commit 与明确证据。新 commit 不继承旧验证；
 重新探索时保留历史决策，将当前状态设 exploring，selected_commit 清空。
@@ -55,18 +55,39 @@ superseded 的原因与替代方案记入决策，旧证据不能删除。
 
 ## 写入与恢复
 
-Coordinator 是唯一索引写入者，用临时文件完成 JSON 解析检查后原子替换索引。
-不增加锁服务或状态数据库；若发现另一个 Coordinator，先协调唯一写入者再继续。
+所有写入都通过 [update_campaign.py](../scripts/update_campaign.py)（Python 3.8+）。首次在已确认的 Campaign 目录执行 `python3 "$skill_dir/scripts/update_campaign.py" "$campaign_dir" --init "$objective"`，已有索引时停止并提示核实。
+脚本通过 `O_CREAT | O_EXCL` 独占创建共享 Campaign 下的普通文件 `.campaign.json.lock`。调用者获锁后读取最新索引、合并变更、同步临时文件并原子替换索引，最后删除锁文件。并发调用默认等锁释放。
+Agent 按上文约定填写字段、核对状态与证据，从标准输入提交本次变更。下面是首次登记方案及其 Run 的示例。方案已登记时，只需提交 run。
+
+```bash
+python3 "$skill_dir/scripts/update_campaign.py" "$campaign_dir" <<'JSON'
+{"run": {
+  "id": "<run-id>", "variant_id": "<variant-id>", "task_type": "<task-type>",
+  "worktree": "<absolute-worktree-path>", "base_commit": "<full-sha>",
+  "status": "completed", "outcome": "passed",
+  "result_path": "variants/<variant-id>/runs/<run-id>/result.md"
+}, "variant": {"id": "<variant-id>", "name": "<actual-name>", "status": "exploring"}}
+JSON
+```
+
+填入实际状态和验证结论。有固定验证目标或补充说明时可传 target_commit 或 note。首次登记方案时，依据已有 proposal.md 提供 variant。
+同一次更新可包含 campaign、variant、run、decision 中的任意组合。仅暂停专题时，输入 `{"campaign":{"status":"paused"}}` 即可。
+脚本按字段合并 campaign，按 id 合并 variant 和 run，追加 decision 并跳过相同决策。并发修改同一字段时，以后一次持锁写入的值为准。
+Agent 根据证据更正已有 Run 时，先更新 result.md，再提交 Run ID 和变化的字段，例如 `{"run":{"id":"run-001","outcome":"failed"}}`。省略的字段保留原值。
+需要限制等待时可指定 `--lock-timeout 秒数`。该值只限制等锁重试，NFS hard 挂载的文件操作本身可能阻塞更久。
+NFS 上所有写入者须访问同一共享 Campaign，挂载需支持跨客户端独占创建、close-to-open 一致性及同目录原子替换。
+网络错误后先核对最新索引，仅重试仍需写入的变更。
+进程崩溃可能留下锁文件。清理前先确认各主机对该 Campaign 的写入和等待进程均已停止。共享存储语义不满足上述条件时，保留 Run 证据并报告待同步。
 Worker 可按具体任务创建方案与 Run，维护自己创建的 proposal 和 Run；已有方案说明保持唯一写入者。
 Campaign decisions 追加记录，不覆盖旧决策；README 只概述当前结论并链接证据。
 恢复时读取索引、目标方案与相关结果，核对 Git 和进程实际情况；
 不能根据旧 running 状态判定仍存活，也不能据文件存在就宣称成功。
-崩溃后确认原写入者和进程停止，在 result 追加 failed、原因与记录者，再同步索引；不改写已有终态或验证事实。
+崩溃后确认原写入者和进程停止，根据现有证据在 result 中记录实际状态、中断原因与记录者，再同步索引。
 清理前核对代码可恢复、证据存在及生产进程已停止，不仅检查 Git 工作区干净。
 
 ## 文档与例外
 
-proposal.md 用一份文档记录假设、计划、实现变化及有用发现，不再拆七份。
+proposal.md 集中记录假设、计划、实现变化及有用发现。
 决策记录在索引，原始证据在 Run，避免重复抄写。
 baseline 仅在有实际比较对象时创建；reference、对比表和最终报告按内容需要增加。
 普通查看与问答不建 Run；需持久保存的专题准备与汇总结论由 Coordinator 写入已有 README，不制造“汇总方案”或同级 runs 目录。

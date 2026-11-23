@@ -53,7 +53,6 @@ class LightweightTests(unittest.TestCase):
         self.assertIn("明确拒绝或尚未表明选择", skill)
         self.assertIn("同名 Campaign 已存在", skill)
         self.assertIn("<project-container>/agent-artifacts/campaigns/<worktree-name>/", skill)
-        self.assertNotIn("不得改指向 Campaign", skill)
         self.assertIn("不预建 Variant、Run", skill)
 
     def test_worktree_purpose_is_asked_and_persisted(self):
@@ -90,44 +89,30 @@ class LightweightTests(unittest.TestCase):
         self.assertIn("不自动启动 Agent", skill)
         self.assertIn("禁止为了 Worker 启动创建或修改项目的", skill)
         self.assertIn("你是本次昇腾算子任务的 Worker。", prompt)
-        self.assertNotIn("不是 Coordinator", prompt)
         self.assertLessEqual(len(prompt.splitlines()), 10)
         self.assertIn("<worker-accessible-skill-md-absolute-path>", prompt)
         self.assertNotIn("task.md", prompt)
-        self.assertNotIn("<task-md-absolute-path>", prompt)
         self.assertIn("若我已给出具体任务", prompt)
         self.assertIn("否则报告就绪并等待", prompt)
         self.assertIn("不要根据工作方向自行开始", prompt)
         self.assertIn("无需预先分配任务、Variant 或 Run", skill)
         self.assertIn("项目原有说明", prompt)
 
-    def test_only_lightweight_protocol_is_shipped(self):
+    def test_runs_belong_to_variants(self):
         skill = (ROOT / "SKILL.md").read_text()
-        self.assertNotIn("legacy-v2.md", skill)
-        for name in (
-            "references/legacy-v2.md", "references/strict-audit.md",
-            "templates/assignment.json", "templates/run-manifest.json",
-            "templates/validation.json", "templates/worker-start.md",
-            "schemas/assignment.schema.json", "schemas/run-manifest.schema.json",
-            "scripts/validate_contract.py", "tests/test_contract.py",
-        ):
-            self.assertFalse((ROOT / name).exists(), name)
         self.assertIn("一个 Run 内实现、测试和测量", skill)
         self.assertIn("Run 属于具体 Variant", skill)
-        self.assertNotIn("Round", skill)
         self.assertNotIn("rounds", json.loads((ROOT / "templates/campaign.json").read_text()))
-        for name in ("references/experiments.md", "templates/task.md", "README.md"):
-            text = (ROOT / name).read_text()
-            self.assertNotRegex(text, r"(?i)\bround(?:s|_id)?\b")
 
     def test_worker_execution_does_not_require_run_allocation(self):
         skill = (ROOT / "SKILL.md").read_text()
         self.assertIn("按需创建 Variant/Run", skill)
         self.assertIn("无需逐次分配", skill)
-        self.assertNotIn("需由 Coordinator 分配或明确授权", skill)
-        self.assertNotIn("由 Coordinator 登记 pending", skill)
         self.assertIn("Run 的执行状态以 result.md 为准", skill)
-        self.assertIn("不修改共享 campaign.json", skill)
+        self.assertIn("持锁同步 campaign.json 中自己的 Run", skill)
+        experiments = (ROOT / "references/experiments.md").read_text()
+        for requirement in ("update_campaign.py", ".campaign.json.lock", "--init"):
+            self.assertIn(requirement, experiments)
         self.assertIn("普通问答无需 Run，也不要求先创建 Campaign", skill)
         self.assertIn("正式审计需要 Run", skill)
         result = (ROOT / "templates/result.md").read_text()

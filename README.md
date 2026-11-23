@@ -9,7 +9,6 @@
 - 每个 Campaign 一个状态索引，每个 Variant 一份方案说明，每个 Run 两份交接文档。
 - 同一 Worker 可完成实现、自测和测量；不为每一步新建角色或执行。
 - 普通查看与问答不建 Run；实际修改实现、执行测试或测量、正式审计才建立执行记录。
-- 所有方案 Run 归属 Variant，不设置额外轮次层级。
 - 产物位于 worktree 外，失败和中断证据同样保留，清理工作树不会清理实验历史。
 - 仅用于昇腾硬件或 CANN 算子工程，不用于通用软件开发或仅面向其他后端的任务。
 
@@ -34,9 +33,9 @@ agent-artifacts/
             └── ...                 # 真实测试、日志、性能数据等
 ```
 
-campaign.json 由 Coordinator 汇总，Run 状态以 Worker 的 result.md 为准，索引允许滞后。
-Worker 按具体任务创建 Variant/Run，无需逐次分配；不改共享索引或其他 Worker 的产物。Run 完成不表示验证通过或方案接受。
-同一 Variant 可多次执行，Run 固定归属一个 Variant；新测量不覆盖旧结果。
+Worker 在 result.md 保存 Run 的状态和证据，结束后自行登记结果。
+创建和更新 `campaign.json` 都通过 `scripts/update_campaign.py`。脚本用同目录的 `.campaign.json.lock` 文件串行写入，获锁后读取最新索引、合并并原子替换。NFS 条件与异常恢复见 [实验管理](references/experiments.md)。
+同一 Variant 可多次执行。Agent 可根据证据更正原 Run 的结果，重新测量时创建新 Run。
 
 创建 worktree 后，按用户已有明确选择处理 Campaign；仅未表明选择时询问，已拒绝时不追问。
 用户未说明 worktree 用途时，追加询问用途和目标；已有明确说明则不重复问。
@@ -48,7 +47,7 @@ Worker 按具体任务创建 Variant/Run，无需逐次分配；不改共享索�
 明确拒绝或尚未表明选择：只保留工作树，不创建 Campaign 或链接，不启动实验。
 同名专题已存在时核实身份，已明确指定复用则不再询问；链接冲突不覆盖。Variant 与 Run 按需创建。
 任务给出绝对产物路径，Git 忽略只配置在仓库本地。
-已有实验产物、路径和映射不删除或自动迁移；不再提供旧版合同兼容。
+迁移已有实验产物或调整链接前须取得明确授权。
 
 ## 安装
 
@@ -88,20 +87,17 @@ Coordinator 根据 templates/worker-prompt.md 输出准确启动目录和一段�
 用户手动启动 Agent 并粘贴提示；Coordinator 不自动启动 Agent。
 启动无需 task.md 或预先创建 Variant/Run；工作树或 Skill 路径不确定时先补齐，不输出占位符。
 Worker 读取已链接 Campaign 的 README；若已提供具体任务（可与启动提示一起粘贴），核实条件后执行，否则报告就绪并等待。
-需要 Run 的任务才记录 task.md，在 result.md 维护状态并保存证据；无需等待 Coordinator 分配 Run 或更新索引。
-不依赖空白会话自动发现 Skill，不再默认创建 worker-start 或复制全量协议。
+需要 Run 的任务才记录 task.md，在 result.md 保存状态和证据，结束后直接同步索引；无需 Coordinator 分配 Run 或登记结果。
 只请求准备工作区时，返回路径和启动提示，不自动开始执行。
 
 ## 按需能力
 
 - references/experiments.md：实验身份、索引、状态、恢复与所有权。
+- scripts/update_campaign.py：统一索引更新入口，标准输入接收 JSON，不要求新增执行文件；用法及 NFS 边界见实验管理。
 - references/directory-context.md：当前目录识别、角色选择和上层说明的安全生成。
 - references/benchmarking.md：正确性与性能证据、环境和设备隔离。
 - templates/task.md、result.md、proposal.md、campaign.json：轻量模板。
 - templates/worker-prompt.md：Coordinator 输出给用户手动粘贴的启动提示，不复制成每个 Run 的文件。
-
-只保留轻量流程。独立审查仍作为 Worker 任务执行，不引入另一套合同或状态系统。
-不依赖 jsonschema、uv、调度框架或状态服务。
 
 ## 开发验证
 
