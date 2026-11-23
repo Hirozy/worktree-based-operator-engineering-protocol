@@ -97,29 +97,22 @@ Coordinator 在分配实验产物或创建工作树前执行以下检查：
 已有 Campaign 时将实际路径与例外记入其 README，后续核实状态，不重复申请；不为记录布局额外创建文件。
 发现旧产物放错位置时不自动移动、删除或重定向链接，先给出迁移方案并确认没有活跃写入者。
 
-## 创建后确认 Campaign
+## 新建 worktree 的默认 Campaign
 
-用户已明确要求创建同名 Campaign 并链接时，worktree 创建后直接执行，不重复询问。
-尚未表明选择时，询问：“是否为此 worktree 创建同名 Campaign，并链接到其 .agent-artifacts？”并等待答复。
-仅授权创建 worktree 不等于授权创建 Campaign；已明确拒绝时不再次追问。
-如果用户没有说明该 worktree 的用途，追加询问：“这个 worktree 用来做什么？希望完成什么目标？”
-可与 Campaign 确认一起询问；已有明确用途时不重复问，也不从目录名推测用途。
-创建 worktree 本身仍须获得授权；用户未表达创建意图时，先确认是否需要创建，不能先创建再补问。
-- 已明确要求或选择是：以实际工作树目录的 basename 为 campaign_id（不是分支名），在
-  `artifact_root/campaigns/<worktree-name>/` 创建 Campaign，用脚本的 `--init` 初始化索引并单独填写 README.md。
-  仅写已知目标和身份，未知目标标为待确认；不预建 Variant、Run 或虚构结果。
-  将 `<worktree>/.agent-artifacts` 链接到该 Campaign，验证解析后的真实目标及本地忽略规则。
-  收到用途答复后，在 `.agent-artifacts/README.md` 的“工作树用途”节记录实际工作树名称、
-  绝对路径、用户说明的用途和目标；新 Campaign 的 `campaign.json.objective` 同步记录目标。
-  复用 Campaign 时只补充对应工作树的用途，不擅自改写专题总目标或覆盖其他工作树记录。
-  用途未答复时标为待确认并保留问题，不猜测目标、不启动实验。
-- 明确拒绝或尚未表明选择：只保留已创建的工作树，不创建 Campaign、链接、Variant 或 Run，不启动实验。
-  已收到的用途可在回复中保留，明确尚未落盘；不能为了写用途而暗中创建 Campaign 或实体 .agent-artifacts 目录。
-- 同名 Campaign 已存在：核实身份与所有权；已明确指定复用时直接复用，否则询问，禁止覆盖已有内容。
+用户未表达创建 worktree 的意图时，先确认是否需要创建。worktree 创建成功后，Coordinator 默认创建同名 Campaign 并链接，无需另行询问。
+用户明确跳过 Campaign 时，只创建工作树。用户指定复用已有 Campaign 时，核实后直接链接到指定专题。
+
+- 以实际工作树目录名为 campaign_id。同名 Campaign 已存在时保留其内容，未指定复用则先询问，再建立链接。
+- 新建专题时创建 `artifact_root/campaigns/<worktree-name>/` 目录，用脚本的 `--init` 初始化索引并填写 README.md，不预建 Variant、Run。
+- 将 `<worktree>/.agent-artifacts` 链接到选定的 Campaign，核实真实目标及仓库本地忽略规则。
 - 链接已存在且目标一致时复用；目标不同或入口为真实目录/文件时，报告冲突，不覆盖或重定向。
   历史映射调整须另行授权且确认旧 Worker 与产物生成进程已停止。
 
-只请求创建时，此确认及可选 Campaign 初始化就是交付终点；不自动派发 Worker。
+在 `.agent-artifacts/README.md` 的“工作树用途”节记录工作树名称、绝对路径和用户说明的用途。新专题的 `campaign.json.objective` 同步记录目标。
+用途未知时向用户补问。新专题先以“待确认”完成初始化，再询问用途和目标，收到答复后回填。已有明确用途时不重复问。
+复用 Campaign 时只补充工作树用途，不擅自改写专题总目标。用户跳过 Campaign 时，用途仅在回复中说明，明确尚未落盘。
+
+只请求创建时，准备好工作区后即可交付。
 复用已有工作树时沿用明确分配的 Campaign，不重复创建；未分配时先确认，再开始实验。
 
 ## 持久目录
@@ -139,7 +132,7 @@ agent-artifacts/
                 └── ...                 # 真实日志、测试、测量与补丁
 ```
 
-用户确认 Campaign 后，只创建当前需要的目录。开始单方案实验时使用一个 Campaign、一个 Variant。
+Campaign 中只创建当前需要的目录。开始单方案实验时使用一个 Campaign、一个 Variant。
 沿用已有专题，不因换 Agent 或重开会话重复创建。
 Campaign 内 Variant ID 唯一；同一方案持续迭代时保持身份。
 每个 Run 固定归属一个 Variant。多次迭代以独立 Run 记录。

@@ -43,22 +43,18 @@ class LightweightTests(unittest.TestCase):
         self.assertIn("两个根目录存在且与主仓库平级", skill)
         self.assertIn("禁止静默退回主仓库内创建", skill)
 
-    def test_campaign_creation_requires_confirmation(self):
+    def test_new_worktree_creates_campaign_by_default(self):
         skill = (ROOT / "SKILL.md").read_text()
-        self.assertIn("worktree 创建后直接执行，不重复询问", skill)
-        self.assertIn("尚未表明选择时，询问", skill)
-        self.assertIn("已明确拒绝时不再次追问", skill)
-        self.assertIn("仅授权创建 worktree 不等于授权创建 Campaign", skill)
-        self.assertIn("basename 为 campaign_id（不是分支名）", skill)
-        self.assertIn("明确拒绝或尚未表明选择", skill)
-        self.assertIn("同名 Campaign 已存在", skill)
+        self.assertIn("默认创建同名 Campaign 并链接，无需另行询问", skill)
+        self.assertIn("用户明确跳过 Campaign 时，只创建工作树", skill)
+        self.assertIn("同名 Campaign 已存在时保留其内容", skill)
         self.assertIn("<project-container>/agent-artifacts/campaigns/<worktree-name>/", skill)
         self.assertIn("不预建 Variant、Run", skill)
 
     def test_worktree_purpose_is_asked_and_persisted(self):
         skill = (ROOT / "SKILL.md").read_text()
         for requirement in (
-            "如果用户没有说明该 worktree 的用途，追加询问",
+            "先以“待确认”完成初始化，再询问用途和目标",
             "已有明确用途时不重复问",
             "先确认是否需要创建",
             "`.agent-artifacts/README.md` 的“工作树用途”节",

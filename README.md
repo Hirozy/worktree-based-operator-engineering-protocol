@@ -37,15 +37,10 @@ Worker 在 result.md 保存 Run 的状态和证据，结束后自行登记结果
 创建和更新 `campaign.json` 都通过 `scripts/update_campaign.py`。脚本用同目录的 `.campaign.json.lock` 文件串行写入，获锁后读取最新索引、合并并原子替换。NFS 条件与异常恢复见 [实验管理](references/experiments.md)。
 同一 Variant 可多次执行。Agent 可根据证据更正原 Run 的结果，重新测量时创建新 Run。
 
-创建 worktree 后，按用户已有明确选择处理 Campaign；仅未表明选择时询问，已拒绝时不追问。
-用户未说明 worktree 用途时，追加询问用途和目标；已有明确说明则不重复问。
-确认创建或复用 Campaign 后，将用途写入 `.agent-artifacts/README.md` 的“工作树用途”节，
-新专题同时填写 `campaign.json.objective`；复用专题不擅自改写其总目标。
-未确认 Campaign 时不为记录用途偷偷创建目录；未授权创建 worktree 时先确认创建意图。
-已明确要求或选择是：以工作树实际目录名创建 `agent-artifacts/campaigns/<worktree-name>/`，
-初始化 campaign.json 和 README.md，并将 worktree 内的 `.agent-artifacts` 链接到该 Campaign。
-明确拒绝或尚未表明选择：只保留工作树，不创建 Campaign 或链接，不启动实验。
-同名专题已存在时核实身份，已明确指定复用则不再询问；链接冲突不覆盖。Variant 与 Run 按需创建。
+Coordinator 创建 worktree 后，默认在 `agent-artifacts/campaigns/<worktree-name>/` 创建同名 Campaign，
+初始化 `campaign.json` 和 `README.md`，并将工作树内的 `.agent-artifacts` 链接到该专题。
+用户可明确要求跳过 Campaign 或指定复用已有专题。遇到同名专题且未指定复用时，先询问再链接。
+用途已知时直接记录在专题 README 的“工作树用途”节，新专题同时填写 `campaign.json.objective`。新专题用途未知时先按“待确认”初始化，再询问并回填。
 任务给出绝对产物路径，Git 忽略只配置在仓库本地。
 迁移已有实验产物或调整链接前须取得明确授权。
 
