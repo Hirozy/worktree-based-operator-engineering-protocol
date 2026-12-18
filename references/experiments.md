@@ -19,13 +19,22 @@ campaign.json 使用 lightweight-1 版本。
 
 - Variant：id、name、parent_variant（可为 null）、status、selected_commit（可为 null）。
 - Run：id、variant_id、task_type、worker（可选，记录实际执行者）、worktree、base_commit、
-  target_commit（无固定审查目标时为 null）、status、result_path、outcome、note。
+  target_commit（无固定验证或审查提交时为 null）、status、result_path、outcome、note。
 - Campaign decisions：每条含 at、variant_id、run_ids、conclusion、reason、commit（可为 null）。
   variant_id 标识决策对象；run_ids 可引用不同方案的执行以支持比较。
 
 result_path 相对 Campaign，必须为 variants/<variant_id>/runs/<id>/result.md。
 Run 状态来自 result.md；Worker 结束后直接登记自己的记录，补漏时核对实际文件，不仅依赖旧索引。
-worktree 使用真实绝对路径；仅产物分析可为 null。
+索引中的 `worktree` 始终填写任务工作树的真实绝对路径，仅产物分析可为 `null`。同一 Run 可使用多个临时工作树，在 `result.md` 逐一记录实际路径、用途、源码状态、证据和清理情况，保留索引中的原路径。
+
+[源码验证](benchmarking.md)的专用 Run 按下表登记。复用活动 Run 做附加验证时，保留原有起点和固定目标，在 `task.md` 和 `result.md` 中分别记录本次验证的输入和实际源码。每项结论只适用于对应的待测版本。
+
+| 验证方式 | `base_commit` | `target_commit` | Run 文档中保留的来源 |
+|---|---|---|---|
+| 直接验证另一分支的完整版本 | 检出的完整 SHA | 同一 SHA | 分支名及解析出的 SHA |
+| 在新分支上 cherry-pick | 新分支起点 | 生成的验证提交，未生成时为 `null` | 来源提交、新分支和冲突处理记录 |
+| 取指定路径或应用补丁后验证未提交源码 | 应用前的基础提交 | `null` | 来源提交或补丁、范围、可恢复差异及必要未跟踪源码 |
+
 outcome 由 Worker 根据本 Run 的证据记录为 passed、failed、inconclusive 或 null，不代表方案接受或独立审计。
 不从执行状态推导；pending 时为 null，未执行验证时仍为 null。
 同步终态前须保存 result.md。若进程在写结果前中断，接管者先记录中断原因和现有证据，再同步。

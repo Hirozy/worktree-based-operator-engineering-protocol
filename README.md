@@ -24,20 +24,20 @@ agent-artifacts/
 └── campaigns/<campaign>/
     ├── campaign.json
     ├── README.md
-    ├── baseline/                   # 按需
+    ├── baseline/                   # when applicable
     └── variants/V001/
         ├── proposal.md
         └── runs/<run-id>/
             ├── task.md
             ├── result.md
-            └── ...                 # 真实测试、日志、性能数据等
+            └── ...                 # tests, logs, measurements
 ```
 
 Worker 在 result.md 保存 Run 的状态和证据，结束后自行登记结果。
 创建和更新 `campaign.json` 都通过 `scripts/update_campaign.py`。脚本用同目录的 `.campaign.json.lock` 文件串行写入，获锁后读取最新索引、合并并原子替换。NFS 条件与异常恢复见 [实验管理](references/experiments.md)。
 同一 Variant 可多次执行。Agent 可根据证据更正原 Run 的结果，重新测量时创建新 Run。
 
-Coordinator 创建 worktree 后，默认在 `agent-artifacts/campaigns/<worktree-name>/` 创建同名 Campaign，
+Coordinator 创建任务工作树后，默认在 `agent-artifacts/campaigns/<worktree-name>/` 创建同名 Campaign，
 初始化 `campaign.json` 和 `README.md`，并将工作树内的 `.agent-artifacts` 链接到该专题。
 用户可明确要求跳过 Campaign 或指定复用已有专题。遇到同名专题且未指定复用时，先询问再链接。
 用途已知时直接记录在专题 README 的“工作树用途”节，新专题同时填写 `campaign.json.objective`。新专题用途未知时先按“待确认”初始化，再询问并回填。
@@ -85,12 +85,23 @@ Worker 读取已链接 Campaign 的 README；若已提供具体任务（可与�
 需要 Run 的任务才记录 task.md，在 result.md 保存状态和证据，结束后直接同步索引；无需 Coordinator 分配 Run 或登记结果。
 只请求准备工作区时，返回路径和启动提示，不自动开始执行。
 
+### 在现有任务中验证代码
+
+Worker 可在当前工作树内串行验证，也可按任务需要在项目 `worktrees/` 下创建独占的临时工作树，无需 Coordinator 逐次分配。用户指定验证位置或方式时按约定执行。
+
+- **验证 bugfix**。从当前 HEAD 新建 `verify/bugfix-123` 分支，cherry-pick 指定的修复提交，运行算子回归测试。验证后切回原分支，保留验证分支。
+- **验证另一分支**。要测试完整版本，先将分支固定到具体提交。若只取某些文件、目录或补丁，保留基础提交、来源和可恢复的差异，结论限定在实际组合的源码上。
+
+原工作树有未提交改动或需并行对照时，可按[源码验证步骤](references/benchmarking.md)创建临时工作树。每个临时目录使用随机后缀。同一活动 Run 可使用多个临时工作树，沿用原 Campaign 和 Variant，直接写入原 Run 的绝对产物目录，不另建 Campaign 或链接。
+
+索引保留任务工作树路径。Worker 在 `result.md` 记录每个临时工作树的路径、用途、实际源码及清理情况。仅在清理已获授权、进程已停止且代码和证据可恢复时，才移除本次创建的临时工作树。
+
 ## 按需能力
 
 - references/experiments.md：实验身份、索引、状态、恢复与所有权。
 - scripts/update_campaign.py：统一索引更新入口，标准输入接收 JSON，不要求新增执行文件；用法及 NFS 边界见实验管理。
 - references/directory-context.md：当前目录识别、角色选择和上层说明的安全生成。
-- references/benchmarking.md：正确性与性能证据、环境和设备隔离。
+- [验证与性能证据](references/benchmarking.md)涵盖源码验证、临时工作树、环境和设备隔离。
 - templates/task.md、result.md、proposal.md、campaign.json：轻量模板。
 - templates/worker-prompt.md：Coordinator 输出给用户手动粘贴的启动提示，不复制成每个 Run 的文件。
 

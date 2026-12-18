@@ -18,8 +18,8 @@ description: "仅用于华为昇腾硬件或 CANN 软件栈的算子开发、优
 ## 启动时识别位置与角色
 
 先按 [目录识别](references/directory-context.md) 用 Git 元数据识别当前位置，再选择职责。
-在已注册的任务 worktree 根目录或其子目录中，自动作为 Worker；切到该工作树根目录执行。
-不因缺少任务文件或 Campaign 就转为 Coordinator，不自行创建另一个 worktree 或重建实验。
+在已注册的任务或临时 worktree 内（包括子目录），自动作为 Worker，回到该工作树根目录并核实归属。
+缺少任务文件或 Campaign 时仍保持 Worker 身份，不自行新建任务工作树或 Campaign，也不重建实验。
 在已确认的项目容器或主仓库中默认作为 Coordinator；位置未知或有歧义时先询问，不修改文件。
 用户明确指定的职责优先，但不会自动授予共享文件、其他工作区或 Git 操作的权限。
 上层目录说明仅在用户要求时按 `templates/project-context.md` 提供，不作为 Worker 启动依赖。
@@ -30,8 +30,8 @@ Coordinator 输出启动提示，由用户手动注入；目录角色识别在�
 
 | 职责 | 工作 |
 |---|---|
-| Coordinator | 明确目标和依赖，准备 Campaign 与工作区，核验、汇总共享索引、组织集成和清理 |
-| Worker | 按具体任务创建 Variant/Run，实现、验证、保存证据，并直接同步自己的索引记录 |
+| Coordinator | 明确目标和依赖，准备 Campaign 与任务工作树，核验、汇总共享索引、组织集成和清理 |
+| Worker | 按具体任务创建 Variant/Run，按需创建临时工作树，实现、验证、保存证据，并直接同步自己的索引记录 |
 
 实现、测试、审计、集成是任务类型，不是额外角色。
 Coordinator 同时负责汇总，不为维护文档单独启动 Agent。
@@ -42,7 +42,7 @@ Coordinator 同时负责汇总，不为维护文档单独启动 Agent。
 
 ## 核心约束
 
-- 并行修改代码的 Worker 各有独立工作区；从分配的 worktree 根目录执行代码操作。
+- 并行修改代码的 Worker 各有独立工作区。代码操作在分配的任务工作树或本次 Run 自建的临时工作树根目录执行。
 - Worktree 是代码位置，Run 是执行历史；一个 worktree 可顺序承载多个 Run。
 - 持久产物存放在 worktree 外的项目级 `agent-artifacts/`，不能仅存在于聊天中。
 - Run 属于具体 Variant；不得将方案 Run 放到 Campaign 下与 variants 同级。
@@ -67,19 +67,26 @@ Coordinator 同时负责汇总，不为维护文档单独启动 Agent。
 - 竞争：同一目标的多个方案，验证比较后选择，不全部合并。
 - 验证：检查指定源码状态，不擅自修改被审查实现。
 
+### Worker 在任务内验证源码
+
+用户未限定工作方式时，Worker 可在授权范围内自行选择切换到指定版本、新建本地验证分支或创建临时工作树，无需 Coordinator 逐次分配。按任务要求验证其他分支的完整版本、取指定文件或目录，或应用指定变更后验证。用户要求新建分支并 `cherry-pick` 时可执行这次本地提交。仅要求验证某个 commit 时，直接验证该版本。
+
+按[源码验证步骤](references/benchmarking.md)保护原有修改和 `.agent-artifacts` 链接。一个活动 Run 可在已确认的 `worktrees_root` 下使用多个独占的临时工作树。沿用原 Campaign、Variant 和 Run，直接传递绝对产物路径，不新建专题、不补链接。将每个临时工作树的实际路径、用途、源码状态和清理情况记入本次 `result.md`。
+
 ## 项目级布局（创建前必须确认）
 
 ```text
 <project-container>/
-├── <primary-repository-name>/    # Git 主仓库，保留实际名称
-├── worktrees/                    # 本项目的任务工作树
-│   └── <task-worktree>/
-└── agent-artifacts/              # 持久产物根目录
+├── <primary-repository-name>/    # primary Git checkout
+├── worktrees/
+│   ├── <task-worktree>/
+│   └── tmp-<purpose>-<run-id>-<random>/  # optional, one or more per Run
+└── agent-artifacts/              # persistent artifacts
 ```
 
 主仓库、`worktrees/`、`agent-artifacts/` 必须是同一父目录下的三个不同目录。
 禁止在主仓库内部创建后两者，也禁止将主仓库本身当成 project-container。
-Coordinator 在分配实验产物或创建工作树前执行以下检查：
+Coordinator 在分配实验产物或创建任务工作树前执行以下检查：
 
 1. 按 [目录识别](references/directory-context.md) 确定实际主工作树，以其父目录定位项目容器，不以当前 linked worktree 或 cwd 定位。
 2. 解析真实路径：`project_container = parent(primary_repository)`；
@@ -97,9 +104,9 @@ Coordinator 在分配实验产物或创建工作树前执行以下检查：
 已有 Campaign 时将实际路径与例外记入其 README，后续核实状态，不重复申请；不为记录布局额外创建文件。
 发现旧产物放错位置时不自动移动、删除或重定向链接，先给出迁移方案并确认没有活跃写入者。
 
-## 新建 worktree 的默认 Campaign
+## 新建任务工作树的默认 Campaign
 
-用户未表达创建 worktree 的意图时，先确认是否需要创建。worktree 创建成功后，Coordinator 默认创建同名 Campaign 并链接，无需另行询问。
+本节仅适用于 Coordinator 创建或复用任务工作树。用户未表达创建任务工作树的意图时，先确认是否需要创建。任务工作树创建成功后，Coordinator 默认创建同名 Campaign 并链接，无需另行询问。
 用户明确跳过 Campaign 时，只创建工作树。用户指定复用已有 Campaign 时，核实后直接链接到指定专题。
 
 - 以实际工作树目录名为 campaign_id。同名 Campaign 已存在时保留其内容，未指定复用则先询问，再建立链接。
@@ -122,14 +129,14 @@ agent-artifacts/
 └── campaigns/<campaign>/
     ├── campaign.json
     ├── README.md
-    ├── baseline/                       # 有适用基线时创建
+    ├── baseline/                       # when applicable
     └── variants/
         └── V001/
             ├── proposal.md
             └── runs/<run-id>/
                 ├── task.md
                 ├── result.md
-                └── ...                 # 真实日志、测试、测量与补丁
+                └── ...                 # logs, tests, measurements, patches
 ```
 
 Campaign 中只创建当前需要的目录。开始单方案实验时使用一个 Campaign、一个 Variant。
@@ -140,7 +147,7 @@ Campaign 内 Variant ID 唯一；同一方案持续迭代时保持身份。
 实际修改实现、执行测试或测量、正式审计需要 Run；同一任务的调试和验证复用活动 Run，不按命令拆分。
 有价值的方案分析可由原写入者记入已有 proposal；不为普通交流生成空方案、任务或报告。
 
-新建 Campaign 的链接语义：
+新建 Campaign 时，任务工作树的链接关系如下。
 `<worktree>/.agent-artifacts -> <project-container>/agent-artifacts/campaigns/<worktree-name>/`。
 入口指向 Campaign 根目录，不是项目产物根目录、Variant 或 Run；历史链接不自动迁移或重定向。
 例如任务文件通过 `.agent-artifacts/variants/V001/runs/<run-id>/task.md` 访问。
@@ -194,7 +201,7 @@ Campaign、Variant、Run 的关联与状态规则见 [实验管理](references/e
 | 需要 | 读取 |
 |---|---|
 | 新建或恢复实验、方案比较、维护状态 | [experiments.md](references/experiments.md) |
-| 正确性验证、baseline、benchmark、profiling | [benchmarking.md](references/benchmarking.md) |
+| 源码验证、临时工作树、正确性验证、baseline、benchmark、profiling | [benchmarking.md](references/benchmarking.md) |
 
 独立审查作为 Worker 任务执行，仍使用 task.md、result.md 和原始证据。
 references 是按问题读取的知识，不是每个 Worker 的必读清单。

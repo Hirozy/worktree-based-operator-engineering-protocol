@@ -20,9 +20,7 @@ git worktree list --porcelain
    git-dir 与 common-dir 不同只是线索，不能单独作为判断；子模块也可能不同。
    在子模块内时沿 superproject 回到外层 checkout，再按其注册身份判断所属任务工作树。
    子模块中的任务修改仍遵守项目约束，不将子模块自身误认为独立 Worker 工作树。
-4. 匹配 linked worktree 时，无论是 detached HEAD、分支模式、宿主管理路径还是其子目录，
-   自动选择 Worker，并报告识别出的工作树根目录。路径按 [Skill](../SKILL.md) 的“项目级布局”核实，
-   但仍不转为 Coordinator，也不擅自重建或移动工作树。
+4. 匹配 linked worktree 时，无论是 detached HEAD、分支模式、宿主管理路径还是其子目录，自动选择 Worker，并报告识别出的工作树根目录。按 [Skill](../SKILL.md) 的项目级布局核实路径。仅凭目录名、分支或 detached HEAD 无法判断它是任务工作树还是临时工作树，也不能认领已有 Run。
 5. 匹配主工作树时，默认 Coordinator。当前目录不是 Git checkout 时，
    使用用户路径或项目容器 AGENTS.md 的明确映射定位目标仓库，再用 Git 清单交叉核实。
    不将“不是 Git 仓库”的任意目录当成项目容器；多个候选、裸仓库或映射冲突时先询问。
@@ -30,13 +28,14 @@ git worktree list --porcelain
 
 ## Worker 的上下文入口
 
-- Coordinator 负责新建工作树、初始化 Campaign 和专题决策。Worker 在 Run 结束后按 Skill 的锁规则同步自己的索引记录。
+- Coordinator 负责新建任务工作树、初始化 Campaign 和专题决策。Worker 可为自己的活动 Run 创建[临时工作树](benchmarking.md)，在 Run 结束后按 Skill 的锁规则同步自己的索引记录。
 - 用户手动注入启动提示后，Worker 读取指定 Skill 和项目原有说明，核实当前工作树。
 - 可只读查看已存在的 .agent-artifacts/README.md；已有具体任务则继续核实执行条件，否则报告就绪并等待用户具体 prompt。
   Campaign 上下文不等于执行授权；启动不要求 task.md、Variant 或 Run。
 - 普通查看与问答直接处理；需要 Run 的任务才核实 Campaign、源码和输入，按需创建 Variant/Run 并记录任务和状态，无需逐次分配。
   不选“最新”Run，不接管其他写入者，不自动创建 Campaign。
-- 链接缺失或指向旧布局时报告；不能自行创建、覆盖或重定向。
+- 任务工作树的链接意外缺失或指向旧布局时报告，不能自行创建、覆盖或重定向。
+- 临时工作树无需链接。沿用任务工作树中已确认的 Campaign 和 Run 绝对路径。恢复会话时，用明确给出的任务记录、`result.md` 中的临时路径和 Git 清单核实归属及占用。无法确认时先询问，不按名称或目录位置猜测。
 
 ## 上层目录说明
 
