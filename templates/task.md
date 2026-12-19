@@ -1,6 +1,7 @@
 # 执行任务
 
-- Campaign / Variant / Run：<实际身份>
+- Campaign / Variant / Run：<实际身份，Run ID 使用完整目录名>
+- `created_at`：<新 Run 使用创建命令返回的带 UTC 偏移的本地时间>
 - 任务类型：<实现、测试、benchmark、审查或集成，可组合>
 - Worker：<执行者>
 - 工作树：<任务工作树的绝对路径>

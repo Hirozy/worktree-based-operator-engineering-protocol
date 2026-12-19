@@ -1,10 +1,15 @@
 # 执行结果
 
 - 执行状态：pending（执行前改为 running，结束时改为 completed / failed / cancelled）
+- `created_at`：<从创建命令的输出原样复制>
+- `started_at`：null（首次进入 running 时填写）
+- `finished_at`：null（进入终态时填写）
+
+<使用各事件发生时主机的本地时间，按 ISO 8601 保留 UTC 偏移。未启动或无法从证据确认的时间保留 null，说明缺失原因。>
 
 ## 源码与工作
 
-- Run：<实际 ID>
+- Run：<完整目录名>
 - 基础 commit：<完整 SHA>
 - 结果或被验证 commit：<完整 SHA；未提交时说明>
 - 未提交状态的恢复证据：<适用时的补丁及必要未跟踪源码路径>

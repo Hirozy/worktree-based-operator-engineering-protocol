@@ -133,7 +133,7 @@ agent-artifacts/
     └── variants/
         └── V001/
             ├── proposal.md
-            └── runs/<run-id>/
+            └── runs/20261219-101230-bugfix-b821/
                 ├── task.md
                 ├── result.md
                 └── ...                 # logs, tests, measurements, patches
@@ -143,6 +143,7 @@ Campaign 中只创建当前需要的目录。开始单方案实验时使用一�
 沿用已有专题，不因换 Agent 或重开会话重复创建。
 Campaign 内 Variant ID 唯一；同一方案持续迭代时保持身份。
 每个 Run 固定归属一个 Variant。多次迭代以独立 Run 记录。
+新 Run 按[实验管理](references/experiments.md)调用 `python3 "$skill_dir/scripts/update_campaign.py" "$campaign_dir" --create-run <variant-id> <purpose>` 创建。完整目录名 `YYYYMMDD-HHMMSS-<purpose>-<random>` 即 Run ID。时间前缀取创建主机默认时区的本地时间。原有 Run 不改名，复用时不重新生成 ID。
 浏览代码、解释已有结果、普通问答无需 Run，也不要求先创建 Campaign。
 实际修改实现、执行测试或测量、正式审计需要 Run；同一任务的调试和验证复用活动 Run，不按命令拆分。
 有价值的方案分析可由原写入者记入已有 proposal；不为普通交流生成空方案、任务或报告。
@@ -179,10 +180,10 @@ Worker 先保存 result.md，再按 [实验管理](references/experiments.md) �
 
 1. Coordinator 核实项目布局，创建或复用工作区；按用户已有选择处理 Campaign，仅补问缺失信息。
 2. Coordinator 给出启动目录与提示词，用户手动注入；Worker 加载上下文，有具体任务则继续，否则报告就绪并等待。
-3. 无需 Run 的请求直接处理并结束；需要时创建或复用活动 Run、记录 task，核实执行条件后按事实更新 result.md 状态。
+3. 无需 Run 的请求直接处理并结束。需要时创建或复用活动 Run，填写 `task.md`，在 `result.md` 记录状态及 `created_at`、`started_at`、`finished_at`。各事件使用发生时所在主机的本地时间，保留 UTC 偏移。
 4. 测试与测量尽量直接输出到外部 Run；临时文件可留工作区，但交接前收集必需证据。
 5. Worker 在 result 中记录源码状态、命令、结论、证据路径、失败及未执行项。
-6. Worker 在 Run 结束后同步自己的索引记录；Coordinator 只需另行组织比较与决策，不参与每次结果登记。
+6. Worker 在 Run 结束后把实际状态和三个时间字段同步到 `campaign.json`，不把同步时间当成结束时间。Coordinator 另行组织比较与决策。
 7. 有授权时集成选定结果，针对集成后的源码重新验证，再按条件清理。
 
 活跃 Run 中的调试和补充不强制拆分；已结束后的重试、新测量或独立审查新建 Run。

@@ -27,13 +27,22 @@ agent-artifacts/
     ├── baseline/                   # when applicable
     └── variants/V001/
         ├── proposal.md
-        └── runs/<run-id>/
+        └── runs/20261219-101230-bugfix-b821/
             ├── task.md
             ├── result.md
             └── ...                 # tests, logs, measurements
 ```
 
-Worker 在 result.md 保存 Run 的状态和证据，结束后自行登记结果。
+新 Run 目录名采用 `YYYYMMDD-HHMMSS-<purpose>-<random>`，完整名称就是 Run ID。示例中的 Run 在创建主机的本地时间 2026 年 12 月 19 日 10:12:30 创建，用于验证 bugfix。旧目录、ID 和引用保持原样。
+
+Worker 在已确认的 Variant 下创建 Run 时运行以下命令。它会分配唯一目录，返回 ID、绝对目录、相对结果路径和创建时间。
+
+```bash
+python3 "$skill_dir/scripts/update_campaign.py" "$campaign_dir" --create-run V001 bugfix
+```
+
+Worker 在 `result.md` 记录 `created_at`、`started_at` 和 `finished_at`，结束后连同结果同步至 `campaign.json`。时间采用事件发生时主机的默认时区，包含 UTC 偏移。跨时区比较时使用完整时间字段。
+
 创建和更新 `campaign.json` 都通过 `scripts/update_campaign.py`。脚本用同目录的 `.campaign.json.lock` 文件串行写入，获锁后读取最新索引、合并并原子替换。NFS 条件与异常恢复见 [实验管理](references/experiments.md)。
 同一 Variant 可多次执行。Agent 可根据证据更正原 Run 的结果，重新测量时创建新 Run。
 
@@ -99,7 +108,7 @@ Worker 可在当前工作树内串行验证，也可按任务需要在项目 `wo
 ## 按需能力
 
 - references/experiments.md：实验身份、索引、状态、恢复与所有权。
-- scripts/update_campaign.py：统一索引更新入口，标准输入接收 JSON，不要求新增执行文件；用法及 NFS 边界见实验管理。
+- [更新脚本](scripts/update_campaign.py)负责创建 Run 目录和更新索引。用法及 NFS 边界见[实验管理](references/experiments.md)。
 - references/directory-context.md：当前目录识别、角色选择和上层说明的安全生成。
 - [验证与性能证据](references/benchmarking.md)涵盖源码验证、临时工作树、环境和设备隔离。
 - templates/task.md、result.md、proposal.md、campaign.json：轻量模板。
