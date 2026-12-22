@@ -46,10 +46,22 @@ class LightweightTests(unittest.TestCase):
     def test_new_worktree_creates_campaign_by_default(self):
         skill = (ROOT / "SKILL.md").read_text()
         self.assertIn("默认创建同名 Campaign 并链接，无需另行询问", skill)
-        self.assertIn("用户明确跳过 Campaign 时，只创建工作树", skill)
+        self.assertIn("用户明确跳过 Campaign 时，仍按项目级布局准备工作树和公共搜索规则，不创建专题或链接", skill)
         self.assertIn("同名 Campaign 已存在时保留其内容", skill)
         self.assertIn("<project-container>/agent-artifacts/campaigns/<worktree-name>/", skill)
         self.assertIn("不预建 Variant、Run", skill)
+
+    def test_shared_search_rules_are_part_of_coordinator_setup(self):
+        skill = (ROOT / "SKILL.md").read_text()
+        layout = skill.split("## 项目级布局", 1)[1].split("## 新建任务工作树", 1)[0]
+        self.assertIn("创建或复用任务工作树时，Coordinator", layout)
+        self.assertIn('python3 "$skill_dir/scripts/ensure_worktree_ignore.py" "$worktrees_root"', layout)
+        self.assertIn("Worker 不维护此文件", layout)
+        self.assertIn("git check-ignore -v -- .agent-artifacts", skill)
+        for document in (layout, (ROOT / "README.md").read_text()):
+            self.assertIn("worktrees/.ignore", document)
+            self.assertIn("!/*/.agent-artifacts/", document)
+            self.assertIn("!/*/.agent-artifacts/**", document)
 
     def test_worktree_purpose_is_asked_and_persisted(self):
         skill = (ROOT / "SKILL.md").read_text()

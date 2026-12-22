@@ -15,7 +15,22 @@
 ## 目录
 
 默认将 `worktrees/`、`agent-artifacts/` 与实际主仓库平级放置。
-布局检查、路径例外与本地忽略规则统一见 [SKILL.md](SKILL.md)，这里仅展示产物结构。
+布局检查和路径例外见 [SKILL.md](SKILL.md)。
+
+### 从 Codex CLI 引用产物
+
+Coordinator 新建或复用任务工作树时，默认用[维护脚本](scripts/ensure_worktree_ignore.py)在项目专用的 `worktrees/.ignore` 中补齐以下两行。已有内容保留，跳过 Campaign 时也维护这份公共文件。
+
+```gitignore
+!/*/.agent-artifacts/
+!/*/.agent-artifacts/**
+```
+
+在 `worktrees/<task-worktree>/` 中，可用 `@.agent-artifacts/` 搜索已链接 Campaign 的文件，包括被 Git 忽略的日志。支持 `.ignore` 并跟随软链接的其他搜索工具也可能列出这些文件。
+Git 仍通过仓库本地 `info/exclude` 忽略 `/.agent-artifacts`。无需改动工作树里的 `.ignore`、`.gitignore` 或全局配置。
+Worker 无需维护公共规则。补全不可用时，仍可按已确认的绝对路径访问产物。
+
+### Campaign 与 Run
 
 产物根目录内部：
 

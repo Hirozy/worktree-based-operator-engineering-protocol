@@ -79,14 +79,16 @@ Coordinator 同时负责汇总，不为维护文档单独启动 Agent。
 <project-container>/
 ├── <primary-repository-name>/    # primary Git checkout
 ├── worktrees/
+│   ├── .ignore                   # shared search rules
 │   ├── <task-worktree>/
+│   │   └── .agent-artifacts -> ../../agent-artifacts/campaigns/<campaign>/
 │   └── tmp-<purpose>-<run-id>-<random>/  # optional, one or more per Run
 └── agent-artifacts/              # persistent artifacts
 ```
 
 主仓库、`worktrees/`、`agent-artifacts/` 必须是同一父目录下的三个不同目录。
 禁止在主仓库内部创建后两者，也禁止将主仓库本身当成 project-container。
-Coordinator 在分配实验产物或创建任务工作树前执行以下检查：
+Coordinator 在分配实验产物、创建或复用任务工作树时执行以下检查。
 
 1. 按 [目录识别](references/directory-context.md) 确定实际主工作树，以其父目录定位项目容器，不以当前 linked worktree 或 cwd 定位。
 2. 解析真实路径：`project_container = parent(primary_repository)`；
@@ -94,9 +96,14 @@ Coordinator 在分配实验产物或创建任务工作树前执行以下检查�
    `artifact_root = project_container/agent-artifacts`。不硬编码主仓库名为 repo。
 3. 检查父目录写权限、已有目录/符号链接及其他项目占用。确认安全后复用或创建两个平级目录，
    包括复用既有工作树时保留 `worktrees/` 入口；这是项目基础布局，不是预建空实验骨架。
-4. 新任务工作树放在 `worktrees_root/<task-worktree>`，从明确 commit 创建；
+4. 创建或复用任务工作树时，Coordinator 默认在本项目专用的公共父目录维护 `worktrees/.ignore`，跳过 Campaign 时也执行。
+   核实 `worktrees_root` 在所有 Git 工作树外。以当前 `SKILL.md` 所在目录为 `skill_dir`，运行 `python3 "$skill_dir/scripts/ensure_worktree_ignore.py" "$worktrees_root"`。
+   [脚本](scripts/ensure_worktree_ignore.py)保留原文，只补齐 `!/*/.agent-artifacts/` 和 `!/*/.agent-artifacts/**`，供 Codex CLI 通过 `@.agent-artifacts/` 搜索专题内的文件。
+   规则匹配每个直接子目录下的 `.agent-artifacts/`。与其他项目共用该目录或任务工作树不在这一层时跳过配置。跳过或脚本失败时报告补全限制，不改写其他父目录或工作树内的规则。
+   Worker 不维护此文件。搜索结果不决定任务归属、写入权限或 Run 路径。
+5. 新任务工作树放在 `worktrees_root/<task-worktree>`，从明确 commit 创建；
    创建后检查真实路径仍符合该位置，artifact_root 不位于任何代码工作树内。
-5. 返回实际主仓库、project_container、worktrees_root、artifact_root、任务工作树的绝对路径，
+6. 返回实际主仓库、project_container、worktrees_root、artifact_root、任务工作树的绝对路径，
    核实两个根目录存在且与主仓库平级，再报告准备完成。
 
 权限不足、裸仓库、多仓库共用父目录、同名路径冲突或宿主固定位置无法满足布局时，
@@ -107,7 +114,7 @@ Coordinator 在分配实验产物或创建任务工作树前执行以下检查�
 ## 新建任务工作树的默认 Campaign
 
 本节仅适用于 Coordinator 创建或复用任务工作树。用户未表达创建任务工作树的意图时，先确认是否需要创建。任务工作树创建成功后，Coordinator 默认创建同名 Campaign 并链接，无需另行询问。
-用户明确跳过 Campaign 时，只创建工作树。用户指定复用已有 Campaign 时，核实后直接链接到指定专题。
+用户明确跳过 Campaign 时，仍按项目级布局准备工作树和公共搜索规则，不创建专题或链接。用户指定复用已有 Campaign 时，核实后直接链接到指定专题。
 
 - 以实际工作树目录名为 campaign_id。同名 Campaign 已存在时保留其内容，未指定复用则先询问，再建立链接。
 - 新建专题时创建 `artifact_root/campaigns/<worktree-name>/` 目录，用脚本的 `--init` 初始化索引并填写 README.md，不预建 Variant、Run。
@@ -152,8 +159,8 @@ Campaign 内 Variant ID 唯一；同一方案持续迭代时保持身份。
 `<worktree>/.agent-artifacts -> <project-container>/agent-artifacts/campaigns/<worktree-name>/`。
 入口指向 Campaign 根目录，不是项目产物根目录、Variant 或 Run；历史链接不自动迁移或重定向。
 例如任务文件通过 `.agent-artifacts/variants/V001/runs/<run-id>/task.md` 访问。
-通过 Git 元数据解析仓库本地 excludes 文件，幂等加入 `/.agent-artifacts` 并验证忽略结果。
-不修改全局 Git 配置，不覆盖真实目录或已跟踪入口；冲突时先报告。
+公共搜索规则不替代 Git 忽略。通过 Git 元数据解析仓库本地 `info/exclude`，幂等加入 `/.agent-artifacts`，在任务工作树根目录用 `git check-ignore -v -- .agent-artifacts` 验证。
+不为此修改仓库的 `.gitignore`、工作树内的 `.ignore` 或 Git、Codex 全局配置。不覆盖真实目录或已跟踪入口，冲突时先报告。
 无法使用链接时直接传绝对路径。链接只是访问入口，不是权限或任务发现机制。
 任务明确给出绝对 Run 路径，并将其传给产出证据的子进程；不通过 cwd 或 latest 推导。
 

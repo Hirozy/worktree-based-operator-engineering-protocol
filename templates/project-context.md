@@ -8,6 +8,7 @@
 |---|---|
 | <primary-repository-absolute-path> | 主仓库，保留实际目录名；默认协调、汇总和组织集成 |
 | <worktrees-root-absolute-path> | 任务工作树和验证用临时工作树的存放目录 |
+| <worktrees-root-absolute-path>/.ignore | 默认由 Coordinator 维护，供 Codex CLI 搜索直接子工作树的 `.agent-artifacts` 链接内的文件 |
 | <artifact-root-absolute-path> | 工作树之外的持久 Campaign、Variant、Run 与证据 |
 | <project-container-absolute-path>/AGENTS.md | 本项目布局和角色入口说明 |
 
