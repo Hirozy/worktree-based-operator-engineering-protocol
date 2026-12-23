@@ -42,18 +42,18 @@ agent-artifacts/
     ├── baseline/                   # when applicable
     └── variants/V001/
         ├── proposal.md
-        └── runs/20261219-101230-bugfix-b821/
+        └── runs/20261219-101230-verify-fp16-precision-after-tiling-fix-b821/
             ├── task.md
             ├── result.md
             └── ...                 # tests, logs, measurements
 ```
 
-新 Run 目录名采用 `YYYYMMDD-HHMMSS-<purpose>-<random>`，完整名称就是 Run ID。示例中的 Run 在创建主机的本地时间 2026 年 12 月 19 日 10:12:30 创建，用于验证 bugfix。旧目录、ID 和引用保持原样。
+新 Run 目录名采用 `YYYYMMDD-HHMMSS-<purpose>-<random>`，完整名称就是 Run ID，最长 96 个字符。`purpose` 最长 75 个字符，建议写清动作、对象和关键条件。示例中的 Run 在创建主机的本地时间 2026 年 12 月 19 日 10:12:30 创建，用于验证 tiling 修复后的 FP16 精度。旧目录、ID 和引用保持原样。
 
 Worker 在已确认的 Variant 下创建 Run 时运行以下命令。它会分配唯一目录，返回 ID、绝对目录、相对结果路径和创建时间。
 
 ```bash
-python3 "$skill_dir/scripts/update_campaign.py" "$campaign_dir" --create-run V001 bugfix
+python3 "$skill_dir/scripts/update_campaign.py" "$campaign_dir" --create-run V001 verify-fp16-precision-after-tiling-fix
 ```
 
 Worker 在 `result.md` 记录 `created_at`、`started_at` 和 `finished_at`，结束后连同结果同步至 `campaign.json`。时间采用事件发生时主机的默认时区，包含 UTC 偏移。跨时区比较时使用完整时间字段。

@@ -96,6 +96,23 @@ class RunTimingTests(unittest.TestCase):
             "started_at": None, "finished_at": None,
         }
 
+    def test_long_existing_directory_can_sync_and_still_checks_timestamps(self):
+        run_id = "20261101-015959-" + "a" * 76 + "-0a1b"
+        path = f"variants/V001/runs/{run_id}/result.md"
+        (self.campaign / path).parent.mkdir(parents=True)
+        (self.campaign / path).write_text("cancelled")
+        run = dict(self.run, id=run_id, result_path=path, status="cancelled",
+                   finished_at=self.run["created_at"])
+        with self.assertRaises(ValueError):
+            update_campaign(self.campaign, {"run": dict(run, result_path="wrong")})
+        update_campaign(self.campaign, {"run": run, "decision": {"run_ids": [run_id]}})
+        update_campaign(self.campaign, {"run": {"id": run_id, "note": "reviewed"}})
+        self.assertEqual(json.loads(self.index.read_text()), {
+            "runs": [dict(run, note="reviewed")], "decisions": [{"run_ids": [run_id]}],
+        })
+        with self.assertRaises(ValueError):
+            update_campaign(self.campaign, {"run": {"id": run_id, "started_at": "2026-11-01T02:00:00-05:00"}})
+
     def test_dst_fallback_and_late_sync_preserve_event_times(self):
         update_campaign(self.campaign, {"run": self.run})
         run_id = self.run["id"]

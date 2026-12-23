@@ -14,6 +14,9 @@ import uuid
 
 
 PURPOSE = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+# Only directory allocation is length-limited. Older Runs may still need their first sync.
+MAX_RUN_ID_LENGTH = 96
+MAX_PURPOSE_LENGTH = MAX_RUN_ID_LENGTH - len("YYYYMMDD-HHMMSS-") - len("-ffff")
 RUN_ID = re.compile(r"([0-9]{8}-[0-9]{6})-" + PURPOSE + r"-[0-9a-f]{4}")
 RUN_TIMES = ("created_at", "started_at", "finished_at")
 
@@ -57,6 +60,9 @@ def valid_variant_id(value):
 def create_run(campaign, variant_id, purpose, timeout=None):
     """Reserve a directory. The Worker publishes the result after the Run ends."""
     require(valid_variant_id(variant_id), "Expected a single Variant directory name")
+    require(len(purpose) <= MAX_PURPOSE_LENGTH,
+            f"Run directory names are limited to {MAX_RUN_ID_LENGTH} characters. "
+            f"Shorten purpose from {len(purpose)} to at most {MAX_PURPOSE_LENGTH} characters.")
     require(re.fullmatch(PURPOSE, purpose), "Use lowercase letters, digits and hyphens for purpose")
     campaign = Path(campaign).resolve(strict=True)
     with campaign_file_lock(campaign, timeout):
@@ -220,7 +226,8 @@ def main():
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--init", metavar="OBJECTIVE", help="Create the initial index instead of merging JSON from stdin")
     actions.add_argument("--create-run", nargs=2, metavar=("VARIANT", "PURPOSE"),
-                         help="Create a Run directory with a host-local timestamp and print its JSON metadata")
+                         help="Create a Run directory with a host-local timestamp and print its JSON metadata. "
+                              f"Maximum {MAX_RUN_ID_LENGTH} characters for the name, {MAX_PURPOSE_LENGTH} for PURPOSE.")
     parser.add_argument("--lock-timeout", type=float, help="Optional lock wait in seconds (default: wait until released)")
     args = parser.parse_args()
     try:

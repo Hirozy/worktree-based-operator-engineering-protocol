@@ -13,13 +13,19 @@ Variant 和 Run 的 ID 分别在 Campaign 内唯一。并行创建 Variant 时�
 
 ## 创建 Run
 
-先确认 Campaign 处于 `active`，并创建或核实本次 Variant 的实际目录。新建 Run 时，在创建主机运行以下命令。将 `V001` 换成实际方案 ID，将 `bugfix` 换成简短用途。用途使用小写英文字母和数字，可用短横线连接，例如 `verify-fp16`。
+先确认 Campaign 处于 `active`，并创建或核实本次 Variant 的实际目录。在创建主机运行以下命令，替换示例中的方案 ID 和执行意图。
 
 ```bash
-python3 "$skill_dir/scripts/update_campaign.py" "$campaign_dir" --create-run V001 bugfix
+python3 "$skill_dir/scripts/update_campaign.py" "$campaign_dir" --create-run V001 verify-fp16-precision-after-tiling-fix
 ```
 
-完整目录名 `YYYYMMDD-HHMMSS-<purpose>-<random>` 即 Run ID，例如 `20261219-101230-bugfix-b821`。前缀与 `created_at` 取自同一时刻，使用创建主机的默认时区，精确到秒。后缀为四位随机小写十六进制字符。脚本持有 Campaign 锁时检查已有索引和各 Variant 的 Run 目录，遇到重名重新生成，独占创建目录后释放锁。
+`purpose` 要让人仅凭目录名就能辨认本次执行的意图。建议按“动作－对象－关键条件”组织，例如 `benchmark-double-buffer-vs-baseline`。避免只写 `test`、`bugfix` 等笼统用途或使用难懂的缩写。详细参数和验收条件写入 `task.md`。
+
+完整目录名 `YYYYMMDD-HHMMSS-<purpose>-<random>` 即 Run ID，例如 `20261219-101230-verify-fp16-precision-after-tiling-fix-b821`。新建目录名最长 96 个字符，时间戳、分隔符和随机后缀共占 21 个字符。`purpose` 最长 75 个字符，使用小写英文字母或数字组成的非空片段，片段间用单个短横线连接，不限词数。超长时脚本拒绝创建，Worker 应改写用途并重试，不能直接截断。
+
+长度限制只适用于新建的 Run 目录名。已创建的 Run 即使超长，也沿用原 ID 和路径补登记或更正。完整路径还包含父目录与产物相对路径，生成深层产物时需考虑目标文件系统和工具的路径限制。
+
+前缀与 `created_at` 取自同一时刻，使用创建主机的默认时区，精确到秒。后缀为四位随机小写十六进制字符。脚本持有 Campaign 锁时检查已有索引和各 Variant 的 Run 目录，遇到重名重新生成，独占创建目录后释放锁。
 
 命令输出 JSON。立即在 `task.md` 记录身份和创建时间，在 `result.md` 记录 Run ID、初始状态和三个时间字段。向产物生成进程传递绝对路径 `run_directory`。索引使用相对路径 `result_path`。命令只分配目录，不预填任务、结果或索引。复用已有 Run 时直接使用其原始 ID 和路径，不再次调用创建命令。
 
@@ -103,13 +109,13 @@ Worker 核对状态与证据，先保存 `result.md`，再从标准输入提交�
 ```bash
 python3 "$skill_dir/scripts/update_campaign.py" "$campaign_dir" <<'JSON'
 {"run": {
-  "id": "20261219-101230-bugfix-b821", "variant_id": "V001", "task_type": "test",
+  "id": "20261219-101230-verify-fp16-precision-after-tiling-fix-b821", "variant_id": "V001", "task_type": "test",
   "worktree": "<absolute-worktree-path>", "base_commit": "<full-sha>",
   "created_at": "2026-12-19T10:12:30+08:00",
   "started_at": "2026-12-19T10:12:42+08:00",
   "finished_at": "2026-12-19T10:14:35+08:00",
   "status": "completed", "outcome": "passed",
-  "result_path": "variants/V001/runs/20261219-101230-bugfix-b821/result.md"
+  "result_path": "variants/V001/runs/20261219-101230-verify-fp16-precision-after-tiling-fix-b821/result.md"
 }, "variant": {"id": "V001", "name": "<actual-name>", "status": "exploring"}}
 JSON
 ```
@@ -117,7 +123,7 @@ JSON
 填入实际状态和验证结论。有固定验证目标或补充说明时可传 target_commit 或 note。首次登记方案时，依据已有 proposal.md 提供 variant。
 同一次更新可包含 campaign、variant、run、decision 中的任意组合。仅暂停专题时，输入 `{"campaign":{"status":"paused"}}` 即可。
 脚本按字段合并 campaign，按 id 合并 variant 和 run，追加 decision 并跳过相同决策。已登记的 Run 不得改绑方案或结果路径，也不能覆盖已有的非空时间。其他可变字段并发修改时，以后一次持锁写入的值为准。
-Agent 根据证据更正已有 Run 时，先更新 result.md，再提交 Run ID 和变化的字段，例如 `{"run":{"id":"20261219-101230-bugfix-b821","outcome":"failed"}}`。省略的字段保留原值。
+Agent 根据证据更正已有 Run 时，先更新 result.md，再提交 Run ID 和变化的字段，例如 `{"run":{"id":"20261219-101230-verify-fp16-precision-after-tiling-fix-b821","outcome":"failed"}}`。省略的字段保留原值。
 需要限制等待时可指定 `--lock-timeout 秒数`。该值只限制等锁重试，NFS hard 挂载的文件操作本身可能阻塞更久。
 NFS 上所有写入者须访问同一共享 Campaign，挂载需支持跨客户端独占创建、close-to-open 一致性及同目录原子替换。
 网络错误后先核对最新索引和实际目录。创建命令返回不明时核实目录归属，避免重复创建或误认他人的 Run。仅重试仍需写入的变更。

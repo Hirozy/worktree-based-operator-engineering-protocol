@@ -62,6 +62,24 @@ class RunCreationTests(unittest.TestCase):
             self.assertTrue((self.campaign / "variants" / variant / "runs" / run["id"]).is_dir())
         self.assertEqual(index.read_bytes(), before)
 
+    def test_directory_name_at_limit_preserves_full_purpose(self):
+        purpose = "verify-" + "a" * 68
+        run = json.loads(self.cli("--create-run", "V001", purpose).stdout)
+        self.assertEqual(len(run["id"]), 96)
+        self.assertIn(f"-{purpose}-", run["id"])
+        self.assertTrue((self.variant / "runs" / run["id"]).is_dir())
+        self.assertEqual(run["result_path"], f"variants/V001/runs/{run['id']}/result.md")
+
+    def test_overlong_purpose_rejected_before_allocating_directory(self):
+        index = self.campaign / "campaign.json"
+        before = index.read_bytes()
+        result = self.cli("--create-run", "V001", "verify-" + "a" * 69, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("96 characters", result.stderr)
+        self.assertIn("75 characters", result.stderr)
+        self.assertEqual(list(self.variant.iterdir()), [])
+        self.assertEqual(index.read_bytes(), before)
+
     def test_rejects_traversal_and_symlink_escape(self):
         outside = self.campaign.parent / "outside"
         outside.mkdir()

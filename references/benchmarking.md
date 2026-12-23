@@ -12,7 +12,9 @@
 
 ## 创建临时工作树
 
-Worker 可在自己的活动 Run 内按需创建一个或多个临时工作树。核实项目的 `worktrees_root` 真实路径和写权限，在任务工作树根目录执行。示例中 `verify` 表示用途，`run_tag` 是仅含字母、数字、短横线或下划线的 Run 标识片段，`start_sha` 是本次检出的完整 SHA。
+Worker 可在自己的活动 Run 内按需创建一个或多个临时工作树。核实项目的 `worktrees_root` 真实路径和写权限，在任务工作树根目录执行。
+
+临时工作树命名为 `tmp-<purpose>-<run-tag>-<random>`。示例中 `verify` 表示工作树用途，`run_tag` 取 Run ID 的一段（仅含字母、数字、短横线或下划线），例如[创建 Run 示例](experiments.md)中的 `tiling-fix-b821`。Run 记录始终使用完整 ID。`start_sha` 是本次检出的完整 SHA。
 
 ```bash
 tmp_wt=$(mktemp -d "${worktrees_root:?}/tmp-verify-${run_tag:?}-XXXXXX") || exit 1

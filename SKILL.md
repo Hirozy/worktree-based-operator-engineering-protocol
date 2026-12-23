@@ -82,7 +82,7 @@ Coordinator 同时负责汇总，不为维护文档单独启动 Agent。
 │   ├── .ignore                   # shared search rules
 │   ├── <task-worktree>/
 │   │   └── .agent-artifacts -> ../../agent-artifacts/campaigns/<campaign>/
-│   └── tmp-<purpose>-<run-id>-<random>/  # optional, one or more per Run
+│   └── tmp-<purpose>-<run-tag>-<random>/  # optional, one or more per Run
 └── agent-artifacts/              # persistent artifacts
 ```
 
@@ -140,7 +140,7 @@ agent-artifacts/
     └── variants/
         └── V001/
             ├── proposal.md
-            └── runs/20261219-101230-bugfix-b821/
+            └── runs/20261219-101230-verify-fp16-precision-after-tiling-fix-b821/
                 ├── task.md
                 ├── result.md
                 └── ...                 # logs, tests, measurements, patches
@@ -150,7 +150,8 @@ Campaign 中只创建当前需要的目录。开始单方案实验时使用一�
 沿用已有专题，不因换 Agent 或重开会话重复创建。
 Campaign 内 Variant ID 唯一；同一方案持续迭代时保持身份。
 每个 Run 固定归属一个 Variant。多次迭代以独立 Run 记录。
-新 Run 按[实验管理](references/experiments.md)调用 `python3 "$skill_dir/scripts/update_campaign.py" "$campaign_dir" --create-run <variant-id> <purpose>` 创建。完整目录名 `YYYYMMDD-HHMMSS-<purpose>-<random>` 即 Run ID。时间前缀取创建主机默认时区的本地时间。原有 Run 不改名，复用时不重新生成 ID。
+新 Run 按[实验管理](references/experiments.md)调用 `python3 "$skill_dir/scripts/update_campaign.py" "$campaign_dir" --create-run <variant-id> <purpose>` 创建。完整目录名 `YYYYMMDD-HHMMSS-<purpose>-<random>` 即 Run ID，最长 96 个字符。时间前缀取创建主机默认时区的本地时间。
+`purpose` 最长 75 个字符，应让人从目录名看出本次执行的动作、对象和关键条件。超长时改写用途，保留区分实验的关键信息。原有 Run 不改名，复用时不重新生成 ID。
 浏览代码、解释已有结果、普通问答无需 Run，也不要求先创建 Campaign。
 实际修改实现、执行测试或测量、正式审计需要 Run；同一任务的调试和验证复用活动 Run，不按命令拆分。
 有价值的方案分析可由原写入者记入已有 proposal；不为普通交流生成空方案、任务或报告。
